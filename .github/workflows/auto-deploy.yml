@@ -1,0 +1,40 @@
+name: Auto update from upstream
+on:
+  schedule:
+    - cron: "0 */3 * * *"
+  workflow_dispatch: {}
+permissions:
+  contents: write
+concurrency:
+  group: auto-update
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: 4lwayz/portwatch-vi
+          ref: main
+          path: src
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build site
+        run: |
+          cd src
+          mkdir -p _site
+          cp -r index.html assets data lab _site/
+          rm -f _site/lab/sim.html _site/assets/js/lab-sim.js
+          cp google*.html _site/ || true
+          touch _site/.nojekyll
+          node scripts/build-site.mjs _site
+      - name: Push gh-pages
+        run: |
+          cd src/_site
+          git init -b gh-pages
+          git config user.email "actions@github.com"
+          git config user.name "github-actions"
+          git add -A
+          git commit -m "auto deploy $(date -u +%FT%TZ)"
+          git push -f https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git gh-pages
